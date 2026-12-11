@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { useReadingList } from '../context/ReadingListContext.jsx';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 export default function BookDetail() {
   const { id } = useParams();
+  const { addBook, removeBook, isInList } = useReadingList();
   const [book, setBook] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -129,6 +131,15 @@ export default function BookDetail() {
   }
 
   const copies = book.totalCopies ?? 1;
+  const inList = isInList(book.id);
+
+  const handleToggleReadingList = () => {
+    if (inList) {
+      removeBook(book.id);
+    } else {
+      addBook(book);
+    }
+  };
 
   return (
     <div className="container page-detail">
@@ -151,18 +162,30 @@ export default function BookDetail() {
       </Link>
 
       <article className="detail-card">
-        <div className="detail-header">
-          <div className="detail-badges">
-            <span className="genre-badge detail-genre-badge">
-              {book.genre?.name || 'General'}
-            </span>
-            <span className="availability-badge">
-              {copies > 0 ? 'Available in Catalog' : 'Out of Stock'}
-            </span>
+        <div className="detail-header detail-header-row">
+          <div>
+            <div className="detail-badges">
+              <span className="genre-badge detail-genre-badge">
+                {book.genre?.name || 'General'}
+              </span>
+              <span className="availability-badge">
+                {copies > 0 ? 'Available in Catalog' : 'Out of Stock'}
+              </span>
+            </div>
+
+            <h1 className="detail-title">{book.title}</h1>
+            <p className="detail-author">by {book.author}</p>
           </div>
 
-          <h1 className="detail-title">{book.title}</h1>
-          <p className="detail-author">by {book.author}</p>
+          <div className="detail-actions">
+            <button
+              type="button"
+              className={`btn ${inList ? 'btn-secondary' : 'btn-primary'}`}
+              onClick={handleToggleReadingList}
+            >
+              {inList ? '✓ Remove from Reading List' : '+ Add to Reading List'}
+            </button>
+          </div>
         </div>
 
         <dl className="detail-meta-grid">

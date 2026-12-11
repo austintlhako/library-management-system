@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useReadingList } from '../context/ReadingListContext.jsx';
 
 function getAccentPalette(seedString = '') {
   const palettes = [
@@ -16,6 +17,9 @@ function getAccentPalette(seedString = '') {
 }
 
 export default function BookCard({ book }) {
+  const { addBook, removeBook, isInList } = useReadingList();
+  const inList = isInList(book.id);
+
   const genreName = book.genre?.name || 'General';
   const palette = getAccentPalette(genreName);
   const publishedYear = book.publishedAt
@@ -23,8 +27,16 @@ export default function BookCard({ book }) {
     : null;
   const copies = book.totalCopies ?? 1;
 
+  const handleToggleReadingList = () => {
+    if (inList) {
+      removeBook(book.id);
+    } else {
+      addBook(book);
+    }
+  };
+
   return (
-    <Link to={`/books/${book.id}`} className="book-card">
+    <article className="book-card">
       <div
         className="book-card-accent"
         style={{ backgroundColor: palette.text }}
@@ -47,16 +59,29 @@ export default function BookCard({ book }) {
           )}
         </div>
 
-        <h3 className="book-title">{book.title}</h3>
+        <Link to={`/books/${book.id}`} className="book-card-link">
+          <h3 className="book-title">{book.title}</h3>
+        </Link>
         <p className="book-author">by {book.author}</p>
 
-        <div className="book-card-footer">
+        <div className="book-card-meta-row">
           <span className="copies-pill">
             <span className="copies-dot" aria-hidden="true" />
             {copies} {copies === 1 ? 'copy' : 'copies'}
           </span>
-          <span className="view-details">
-            View details
+        </div>
+
+        <div className="book-card-footer">
+          <button
+            type="button"
+            className={`reading-list-toggle ${inList ? 'in-list' : ''}`}
+            onClick={handleToggleReadingList}
+          >
+            {inList ? '✓ In Reading List' : '+ Reading List'}
+          </button>
+
+          <Link to={`/books/${book.id}`} className="view-details">
+            Details
             <svg
               width="14"
               height="14"
@@ -71,9 +96,9 @@ export default function BookCard({ book }) {
               <path d="M5 12h14" />
               <path d="m12 5 7 7-7 7" />
             </svg>
-          </span>
+          </Link>
         </div>
       </div>
-    </Link>
+    </article>
   );
 }
