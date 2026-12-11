@@ -2,29 +2,68 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useReadingList } from '../context/ReadingListContext.jsx';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+
 export default function ReadingListPage() {
   const { items, count, removeBook, clearList } = useReadingList();
   const todayStr = new Date().toISOString().split('T')[0];
 
-  const [pickupDate, setPickupDate] = useState(todayStr);
+  const [dueDate, setDueDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 14);
+    return d.toISOString().split('T')[0];
+  });
   const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState(null);
   const [submittedRequest, setSubmittedRequest] = useState(null);
 
-  const handleBorrowSubmit = (e) => {
+  const handleBorrowSubmit = async (e) => {
     e.preventDefault();
     if (items.length === 0) return;
 
-    const summary = {
-      id: `req-${Date.now()}`,
-      pickupDate,
-      notes: notes.trim(),
-      books: items.map((b) => ({ id: b.id, title: b.title, author: b.author })),
-      submittedAt: new Date().toISOString(),
-    };
+    setError(null);
+    setSubmitting(true);
 
-    setSubmittedRequest(summary);
-    clearList();
-    setNotes('');
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`${API_URL}/borrow-requests`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          bookIds: items.map((book) => book.id),
+          dueDate: dueDate ? new Date(dueDate).toISOString() : undefined,
+          notes: notes.trim() || undefined,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        const message = Array.isArray(data.message)
+          ? data.message.join(', ')
+          : data.message || 'Unable to submit borrow request.';
+        throw new Error(message);
+      }
+
+      const createdList = Array.isArray(data) ? data : [data];
+      setSubmittedRequest({
+        count: createdList.length,
+        dueDate,
+        firstId: createdList[0]?.id,
+      });
+      clearList();
+      setNotes('');
+    } catch (err) {
+      setError(
+        err.message || 'Something went wrong submitting your borrow request.',
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -38,14 +77,19 @@ export default function ReadingListPage() {
         </p>
       </section>
 
+      {error && (
+        <div className="alert-error" role="alert">
+          {error}
+        </div>
+      )}
+
       {submittedRequest && (
         <div className="alert-success borrow-success-banner" role="status">
           <div>
-            <strong>Borrow request submitted!</strong> Request{' '}
-            <span className="mono">{submittedRequest.id}</span> for{' '}
-            {submittedRequest.books.length}{' '}
-            {submittedRequest.books.length === 1 ? 'book' : 'books'} is
-            scheduled for pickup on {submittedRequest.pickupDate}.
+            <strong>Borrow request submitted!</strong> Requested{' '}
+            {submittedRequest.count}{' '}
+            {submittedRequest.count === 1 ? 'book' : 'books'} (due{' '}
+            {submittedRequest.dueDate}).
           </div>
           <Link to="/" className="btn btn-secondary btn-sm">
             Browse More Books
@@ -111,13 +155,13 @@ export default function ReadingListPage() {
             <h2 className="panel-title">Submit Borrow Request</h2>
             <form onSubmit={handleBorrowSubmit} className="booking-form">
               <div className="form-group">
-                <label htmlFor="borrow-pickup-date">Preferred Pickup Date</label>
+                <label htmlFor="borrow-due-date">Requested Return Date</label>
                 <input
-                  id="borrow-pickup-date"
+                  id="borrow-due-date"
                   type="date"
-                  value={pickupDate}
+                  value={dueDate}
                   min={todayStr}
-                  onChange={(e) => setPickupDate(e.target.value)}
+                  onChange={(e) => setDueDate(e.target.value)}
                   required
                 />
               </div>
@@ -133,9 +177,14 @@ export default function ReadingListPage() {
                 />
               </div>
 
-              <button type="submit" className="btn btn-primary btn-block">
-                Submit Borrow Request ({count}{' '}
-                {count === 1 ? 'Book' : 'Books'})
+              <button
+                type="submit"
+                className="btn btn-primary btn-block"
+                disabled={submitting}
+              >
+                {submitting
+                  ? 'Submitting...'
+                  : `Submit Borrow Request (${count} ${count === 1 ? 'Book' : 'Books'})`}
               </button>
             </form>
           </aside>

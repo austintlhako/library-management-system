@@ -6,4 +6,3 @@ export class UpdateGenreDto {
   @IsNotEmpty()
   name?: string;
 }
-

@@ -1,79 +1,79 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
-const LIBRARY_SPACES = [
-  {
-    id: 'quiet-pod-a',
-    name: 'Quiet Study Pod A',
-    floor: '1st Floor',
-    capacity: '1 person',
-    amenities: 'Desk lamp, power outlet, acoustic booth',
-  },
-  {
-    id: 'reading-alcove-2f',
-    name: 'Reading Alcove 2F',
-    floor: '2nd Floor',
-    capacity: '2 people',
-    amenities: 'Natural light, reading chairs, power outlets',
-  },
-  {
-    id: 'group-room-b',
-    name: 'Group Study Room B',
-    floor: '2nd Floor',
-    capacity: '6 people',
-    amenities: 'Whiteboard, conference table, Wi-Fi',
-  },
-  {
-    id: 'media-suite',
-    name: 'Media Collaboration Suite',
-    floor: '3rd Floor',
-    capacity: '8 people',
-    amenities: '4K Display, HDMI/USB-C hub, whiteboard',
-  },
-  {
-    id: 'archive-desk',
-    name: 'Research & Archive Desk',
-    floor: '3rd Floor',
-    capacity: '1 person',
-    amenities: 'Oversized reading table, reference access',
-  },
-];
-
-const BOOKINGS_STORAGE_KEY = 'athenaeum_space_bookings';
-
-function loadBookings() {
-  try {
-    const raw = localStorage.getItem(BOOKINGS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
 export default function SpaceBookingPage() {
   const todayStr = new Date().toISOString().split('T')[0];
 
-  const [spaceId, setSpaceId] = useState(LIBRARY_SPACES[0].id);
+  const [spaces, setSpaces] = useState([]);
+  const [spacesLoading, setSpacesLoading] = useState(true);
+  const [spaceId, setSpaceId] = useState('');
   const [date, setDate] = useState(todayStr);
   const [startTime, setStartTime] = useState('10:00');
   const [endTime, setEndTime] = useState('12:00');
   const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
   const [confirmation, setConfirmation] = useState(null);
-  const [bookings, setBookings] = useState(loadBookings);
+  const [bookings, setBookings] = useState([]);
+  const [bookingsLoading, setBookingsLoading] = useState(true);
+
+  const loadBookings = useCallback(async () => {
+    setBookingsLoading(true);
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`${API_URL}/bookings/me`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setBookings(Array.isArray(data) ? data : []);
+      }
+    } catch {
+      // Non-blocking: reservations list stays empty on network failure
+    } finally {
+      setBookingsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(bookings));
-    } catch {
-      // Ignore storage errors
+    const controller = new AbortController();
+
+    async function fetchSpaces() {
+      setSpacesLoading(true);
+      try {
+        const response = await fetch(`${API_URL}/bookings/spaces`, {
+          signal: controller.signal,
+        });
+        if (!response.ok) {
+          throw new Error('Failed to load study spaces');
+        }
+        const data = await response.json();
+        const list = Array.isArray(data) ? data : [];
+        setSpaces(list);
+        if (list.length > 0) {
+          setSpaceId((prev) => prev || list[0].id);
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          setError('Unable to load library spaces from server.');
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setSpacesLoading(false);
+        }
+      }
     }
-  }, [bookings]);
 
-  const selectedSpace = LIBRARY_SPACES.find((s) => s.id === spaceId);
+    fetchSpaces();
+    loadBookings();
 
-  const handleSubmit = (e) => {
+    return () => controller.abort();
+  }, [loadBookings]);
+
+  const selectedSpace = spaces.find((s) => s.id === spaceId);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
     setConfirmation(null);
@@ -98,28 +98,75 @@ export default function SpaceBookingPage() {
       return;
     }
 
-    const newBooking = {
-      id: `bk-${Date.now()}`,
-      spaceId,
-      spaceName: selectedSpace?.name || spaceId,
-      floor: selectedSpace?.floor || '',
-      date,
-      startTime,
-      endTime,
-      notes: notes.trim(),
-      createdAt: new Date().toISOString(),
-    };
+    setSubmitting(true);
 
-    setBookings((prev) => [newBooking, ...prev]);
-    setConfirmation(newBooking);
-    setNotes('');
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`${API_URL}/bookings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          spaceId,
+          date,
+          startTime,
+          endTime,
+          notes: notes.trim() || undefined,
+        }),
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        const message = Array.isArray(data.message)
+          ? data.message.join(', ')
+          : data.message || 'Unable to create booking.';
+        throw new Error(message);
+      }
+
+      setConfirmation(data);
+      setBookings((prev) => [data, ...prev]);
+      setNotes('');
+    } catch (err) {
+      setError(err.message || 'Failed to reserve study space.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const handleCancelBooking = (bookingId) => {
-    setBookings((prev) => prev.filter((item) => item.id !== bookingId));
-    if (confirmation?.id === bookingId) {
-      setConfirmation(null);
+  const handleCancelBooking = async (bookingId) => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`${API_URL}/bookings/${bookingId}/cancel`, {
+        method: 'PATCH',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+
+      if (response.ok) {
+        const updated = await response.json();
+        setBookings((prev) =>
+          prev.map((item) => (item.id === bookingId ? updated : item)),
+        );
+      }
+    } catch {
+      // Ignore network cancellation errors
     }
+  };
+
+  const formatTime = (isoOrTime) => {
+    if (!isoOrTime) return '';
+    const d = new Date(isoOrTime);
+    if (Number.isNaN(d.getTime())) return isoOrTime;
+    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  };
+
+  const formatDate = (isoOrDate) => {
+    if (!isoOrDate) return '';
+    const d = new Date(isoOrDate);
+    if (Number.isNaN(d.getTime())) return isoOrDate;
+    return d.toLocaleDateString();
   };
 
   return (
@@ -145,9 +192,11 @@ export default function SpaceBookingPage() {
 
           {confirmation && (
             <div className="alert-success" role="status">
-              <strong>Reservation confirmed!</strong> {confirmation.spaceName}{' '}
-              is booked for {confirmation.date} from {confirmation.startTime} to{' '}
-              {confirmation.endTime}.
+              <strong>Reservation confirmed!</strong>{' '}
+              {confirmation.space?.name || 'Study space'} is booked for{' '}
+              {formatDate(confirmation.date)} from{' '}
+              {formatTime(confirmation.startTime)} to{' '}
+              {formatTime(confirmation.endTime)}.
             </div>
           )}
 
@@ -158,11 +207,18 @@ export default function SpaceBookingPage() {
                 id="booking-space"
                 value={spaceId}
                 onChange={(e) => setSpaceId(e.target.value)}
+                disabled={spacesLoading || spaces.length === 0}
                 required
               >
-                {LIBRARY_SPACES.map((space) => (
+                {spacesLoading && <option value="">Loading spaces...</option>}
+                {!spacesLoading && spaces.length === 0 && (
+                  <option value="">No study spaces available</option>
+                )}
+                {spaces.map((space) => (
                   <option key={space.id} value={space.id}>
-                    {space.name} ({space.floor} &bull; {space.capacity})
+                    {space.name}
+                    {space.floor ? ` (${space.floor}` : ' ('}
+                    {` • ${space.capacity} ${space.capacity === 1 ? 'person' : 'people'})`}
                   </option>
                 ))}
               </select>
@@ -171,12 +227,15 @@ export default function SpaceBookingPage() {
             {selectedSpace && (
               <div className="space-preview">
                 <span className="space-preview-title">
-                  {selectedSpace.floor} &bull; Capacity:{' '}
-                  {selectedSpace.capacity}
+                  {selectedSpace.floor || 'Library'} &bull; Capacity:{' '}
+                  {selectedSpace.capacity}{' '}
+                  {selectedSpace.capacity === 1 ? 'person' : 'people'}
                 </span>
-                <span className="space-preview-amenities">
-                  Amenities: {selectedSpace.amenities}
-                </span>
+                {selectedSpace.amenities && (
+                  <span className="space-preview-amenities">
+                    Amenities: {selectedSpace.amenities}
+                  </span>
+                )}
               </div>
             )}
 
@@ -227,8 +286,12 @@ export default function SpaceBookingPage() {
               />
             </div>
 
-            <button type="submit" className="btn btn-primary btn-block">
-              Confirm Space Reservation
+            <button
+              type="submit"
+              className="btn btn-primary btn-block"
+              disabled={submitting || spacesLoading || !spaceId}
+            >
+              {submitting ? 'Reserving...' : 'Confirm Space Reservation'}
             </button>
           </form>
         </section>
@@ -239,7 +302,11 @@ export default function SpaceBookingPage() {
             <span className="count-badge">{bookings.length}</span>
           </div>
 
-          {bookings.length === 0 ? (
+          {bookingsLoading ? (
+            <div className="empty-inline">
+              <p>Loading your reservations...</p>
+            </div>
+          ) : bookings.length === 0 ? (
             <div className="empty-inline">
               <p>You have no upcoming study space reservations yet.</p>
             </div>
@@ -248,22 +315,25 @@ export default function SpaceBookingPage() {
               {bookings.map((booking) => (
                 <li key={booking.id} className="booking-item">
                   <div className="booking-item-info">
-                    <strong>{booking.spaceName}</strong>
+                    <strong>{booking.space?.name || 'Study Space'}</strong>
                     <span className="booking-item-time">
-                      {booking.date} &bull; {booking.startTime} &ndash;{' '}
-                      {booking.endTime}
+                      {formatDate(booking.date)} &bull;{' '}
+                      {formatTime(booking.startTime)} &ndash;{' '}
+                      {formatTime(booking.endTime)} ({booking.status})
                     </span>
                     {booking.notes && (
                       <span className="booking-item-notes">{booking.notes}</span>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    className="btn-text-danger"
-                    onClick={() => handleCancelBooking(booking.id)}
-                  >
-                    Cancel
-                  </button>
+                  {booking.status === 'CONFIRMED' && (
+                    <button
+                      type="button"
+                      className="btn-text-danger"
+                      onClick={() => handleCancelBooking(booking.id)}
+                    >
+                      Cancel
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

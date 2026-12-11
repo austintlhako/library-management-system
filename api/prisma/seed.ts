@@ -7,6 +7,9 @@ async function main() {
   console.log('Seeding database...');
 
   // Clean existing data
+  await prisma.booking.deleteMany({});
+  await prisma.borrowRequest.deleteMany({});
+  await prisma.space.deleteMany({});
   await prisma.book.deleteMany({});
   await prisma.genre.deleteMany({});
   await prisma.user.deleteMany({});
@@ -182,6 +185,44 @@ async function main() {
 
   for (const book of booksData) {
     await prisma.book.create({ data: book });
+  }
+
+  // Seed Study Spaces
+  const spacesData = [
+    {
+      name: 'Quiet Study Pod A',
+      floor: '1st Floor',
+      capacity: 1,
+      amenities: 'Desk lamp, power outlet, acoustic booth',
+    },
+    {
+      name: 'Reading Alcove 2F',
+      floor: '2nd Floor',
+      capacity: 2,
+      amenities: 'Natural light, reading chairs, power outlets',
+    },
+    {
+      name: 'Group Study Room B',
+      floor: '2nd Floor',
+      capacity: 6,
+      amenities: 'Whiteboard, conference table, Wi-Fi',
+    },
+    {
+      name: 'Media Collaboration Suite',
+      floor: '3rd Floor',
+      capacity: 8,
+      amenities: '4K Display, HDMI/USB-C hub, whiteboard',
+    },
+    {
+      name: 'Research & Archive Desk',
+      floor: '3rd Floor',
+      capacity: 1,
+      amenities: 'Oversized reading table, reference access',
+    },
+  ];
+
+  for (const space of spacesData) {
+    await prisma.space.create({ data: space });
   }
 
   console.log('Seeding completed successfully.');

@@ -379,6 +379,217 @@
           }
         }
       ]
+    },
+    {
+      "name": "Borrow Requests",
+      "item": [
+        {
+          "name": "Create Borrow Request (From Reading List)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bookIds\": [\"{{bookId}}\"],\n  \"notes\": \"Picking up after work\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests",
+              "host": ["{{baseUrl}}"],
+              "path": ["borrow-requests"]
+            },
+            "description": "Creates borrow request(s) from the authenticated patron's reading list."
+          }
+        },
+        {
+          "name": "Get My Borrow Requests",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["borrow-requests", "me"]
+            },
+            "description": "Lists borrow requests for the authenticated user."
+          }
+        },
+        {
+          "name": "List All Borrow Requests (Librarian Only)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests",
+              "host": ["{{baseUrl}}"],
+              "path": ["borrow-requests"]
+            },
+            "description": "Lists all borrow requests. Requires LIBRARIAN role."
+          }
+        },
+        {
+          "name": "Update Borrow Request Status (Librarian Only)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"RETURNED\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/borrow-requests/{{borrowRequestId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["borrow-requests", "{{borrowRequestId}}"]
+            },
+            "description": "Updates borrow request status and auto-calculates fineAmount if returned late. Requires LIBRARIAN role."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bookings",
+      "item": [
+        {
+          "name": "List Study Spaces",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/spaces",
+              "host": ["{{baseUrl}}"],
+              "path": ["bookings", "spaces"]
+            },
+            "description": "Retrieves available library study spaces."
+          }
+        },
+        {
+          "name": "Create Space Booking",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"spaceId\": \"{{spaceId}}\",\n  \"date\": \"2026-12-15\",\n  \"startTime\": \"10:00\",\n  \"endTime\": \"12:00\",\n  \"notes\": \"Study session\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/bookings",
+              "host": ["{{baseUrl}}"],
+              "path": ["bookings"]
+            },
+            "description": "Creates a study space booking with server-side conflict checking."
+          }
+        },
+        {
+          "name": "Get My Bookings",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["bookings", "me"]
+            },
+            "description": "Retrieves bookings belonging to the authenticated user."
+          }
+        },
+        {
+          "name": "List All Bookings (Librarian Only)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings",
+              "host": ["{{baseUrl}}"],
+              "path": ["bookings"]
+            },
+            "description": "Lists all bookings across all patrons. Requires LIBRARIAN role."
+          }
+        }
+      ]
     }
   ]
 }

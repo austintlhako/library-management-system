@@ -25,4 +25,3 @@ export class RegisterDto {
   @IsEnum(Role)
   role?: Role;
 }
-
